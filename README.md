@@ -1,71 +1,16 @@
-# 微信 ClawBot × Muse 通道
+# 微信 ClawBot × Muse / 随禾 通道网关
 
-在微信里和 ClawBot 聊天，背后是你的 Muse 本人：同一份记忆、同一套规矩，
-只是换了个媒介。问事情、派活、查结果、发图片语音，都能在微信里完成；
-定时任务的结果也能推回微信（见限制）。
+在微信里直接和你的云端助手聊天：同一份记忆、同一套规矩，纯出站 HTTPS 长轮询接入腾讯官方 iLink 协议，无需公网 IP 或域名。
 
-## 效果（2026-12-17 实测）
+## 核心架构
+- `gateway/gateway.py`：单实例守护进程（扫码、SVG+PNG 双二维码输出、热控制指令 `state/command.json`、长轮询、Range 断点续传下载/AES 加解密、`-14` 过期重试保护、FIFO 有界去重、线程安全的引用缓存与状态锁、5 MB 日志轮转）。
+- `gateway/resident_wait.py`：`os.stat` 零耗盘预检 + `flock` 原子认领 + 10 秒心跳 + 异常状态告警。
+- `gateway/setup.sh`：幂等一键部署脚本（自动装 `qrcode`/`cryptography` 到 `vendor/` 并拉起 systemd 服务）。
+- `hook/wechat-inbox.sh` & `hook/prompt.md`：5 秒轮询兜底 + 服务自愈 + 常驻会话心跳看护。
+- `resident-prompt.md`：常驻响应子对话提示词（简单问答实测 1.4–2.8 秒往返）。
+- `tests/test_gateway.py`：自动化单元测试（FIFO 去重、多线程原子写、并发引用缓存、控制指令解析、SVG 二维码生成、无端口代理规范化、`resident_wait` 认领）。
 
-- 简单文字消息往返 **1.4–2.8 秒**
-- 图片往返约 **4 秒**（收到并识别）
-- 语音可收（微信服务端转文字），回复只能文字/图片/文件，不能发语音条
-- 收到消息立刻显示「对方正在输入」
-- 引用某条旧消息提问能识别原文（本地引用缓存还原）；一句话拆成
-  几条连发会合并理解、只回一条
-
-## 原理
-
+## 运行测试
+```bash
+python3 -m unittest discover -s tests -v
 ```
-微信 ClawBot 窗口
-   │  (腾讯 iLink 协议，纯 HTTP 长轮询，仅出站，无需公网 IP/域名)
-   ▼
-网关进程 gateway.py（跑在 Muse 云电脑，systemd 常驻）
-   │  入站落盘 state/inbox.jsonl          ▲ 出站读 state/outbox.jsonl
-   ▼                                      │
-常驻响应会话（一个长效 Muse 会话，阻塞守队列，消息一到立刻处理）
-   +
-hook 兜底（5 秒轮询队列；常驻会话失效时唤醒独立 worker 处理，不丢消息）
-```
-
-关键设计：**常驻响应会话**。每条消息新唤醒一个 worker 的做法实测约 15–25 秒
-且成本高；常驻会话阻塞等待不消耗推理，上下文和缓存续上，往返压到 1–3 秒。
-来龙去脉见 [METHODOLOGY.md](METHODOLOGY.md)。
-
-## 限制（iLink 协议本身，不是实现问题）
-
-- **24 小时回复窗口**：Bot 只能在用户最近一条消息后 24 小时内主动发消息，
-  连发约 **10 条**封顶；用户再发一条即重置。日常一问一答碰不到；
-  长期不说话时定时推送会排队，等用户开口后第一时间补发。
-- **仅单聊**，不支持群聊。一个微信号绑定一个 Bot，只有主人能和它聊。
-- 审批类操作（付款、发帖确认等）仍需回 Muse App 点。
-- 凭证失效（errcode -14）需主人重新扫码，网关会暂停并等待。
-- 微信需较新版本（iOS ≥ 8.0.70 / Android ≥ 8.0.69），ClawBot 仍在逐步放量，
-  账号没被放量时扫码可能报网络错误。
-
-## 成本
-
-零。ClawBot 免费，网关跑在 Muse 云电脑上，唯一消耗是聊天本身的 token，
-与在 Muse App 里聊相同量级（常驻会话缓存续上，不比 App 贵多少）。
-
-## 部署
-
-把这个仓库发给你的 Muse，让它照 [DEPLOY.md](DEPLOY.md) 做；
-中间需要你用微信扫一次码绑定。
-
-## 文件
-
-- `gateway/gateway.py` — iLink 网关（扫码登录、长轮询、媒体下载/上传、
-  配额状态机、断连重试与断点续传、引用缓存、白名单 fail-closed、
-  静默丢弃判定重试）
-- `gateway/muse-wechat-gateway.service` — systemd 单元模板
-- `hook/wechat-inbox.sh` + `hook/prompt.md` — 兜底 hook 脚本与 worker prompt
-- `resident-prompt.md` — 常驻响应会话的 prompt 模板
-- `DEPLOY.md` — 给 Muse 的部署指令
-- `METHODOLOGY.md` — 方法论与踩坑记录
-
-按腾讯官方协议文档（Tencent/openclaw-weixin `docs/protocol.md`）自研实现，
-未使用第三方 SDK 代码。引用缓存、白名单 fail-closed、静默丢弃判定等
-设计思路借鉴开源项目 gfydfhcf/wechat-ilink-muse-bridge
-（https://github.com/gfydfhcf/wechat-ilink-muse-bridge），
-代码独立实现，对比见 METHODOLOGY.md 第 8 节。
-依赖仅 PyPI 的 `qrcode`、`cryptography` 两个包。

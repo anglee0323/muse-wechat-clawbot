@@ -1,9 +1,7 @@
-state/
-*.log
-credentials*.json
-vendor/
 __pycache__/
 *.pyc
-*.bak*
-qr*.png
-verify_code.txt
+.pytest_cache/
+gateway/vendor/
+gateway/state/
+gateway/gateway.log*
+gateway/muse-wechat-gateway.rendered.service

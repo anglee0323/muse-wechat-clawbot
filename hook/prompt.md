@@ -56,9 +56,9 @@ resolved（是否找到原文）、text（被引用原文）、from（user/bot�
 
 快路径：直接根据 payload 处理，一次 exec 同时把回复追加写入
 {{GATEWAY_DIR}}/state/outbox.jsonl（每行 JSON：{"id":"<唯一id>","text":"回复"}，
-发文件用 {"id":"<唯一id>","file":"/绝对路径","caption":"可选"}）并原子推进
-state/worker_cursor.txt 到 target_cursor。仅当某条 truncated=true、
-media_paths 非空需要看图/文件内容、或 phase 异常时才读文件。
+发文件用 {"id":"<唯一id>","file":"/绝对路径","caption":"可选"}）并用临时文件+mv原子推进
+state/worker_cursor.txt 到 target_cursor（加 flock 锁 `state/resident_claim.lock` 避免与常驻进程竞争）。
+仅当某条 truncated=true、media_paths 非空需要看图/文件内容、或 phase 异常时才读文件。
 
 媒体：media_failed 非空，或 media_kinds 含 image/file/video 但
 media_paths 为空，说明网关下载失败、你没看到内容。不要反复读文件找图，
