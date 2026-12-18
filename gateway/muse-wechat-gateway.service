@@ -1,0 +1,20 @@
+[Unit]
+Description=Muse WeChat ClawBot iLink gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# TODO(部署时替换): WorkingDirectory 与 ExecStart 里的网关目录绝对路径
+WorkingDirectory={{GATEWAY_DIR}}
+ExecStart=/usr/bin/python3 {{GATEWAY_DIR}}/gateway.py
+Restart=on-failure
+RestartSec=10
+StartLimitIntervalSec=600
+StartLimitBurst=10
+TimeoutStopSec=20
+KillMode=control-group
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target

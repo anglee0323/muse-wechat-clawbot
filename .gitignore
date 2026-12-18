@@ -1,0 +1,9 @@
+state/
+*.log
+credentials*.json
+vendor/
+__pycache__/
+*.pyc
+*.bak*
+qr*.png
+verify_code.txt
